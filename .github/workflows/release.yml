@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -41,18 +40,16 @@ jobs:
 
   version:
     needs: check
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       stage: ${{ steps.decide.outputs.stage }}
-      tag: ${{ steps.decide.outputs.tag }}
       version: ${{ steps.decide.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       # Stage only on the push that changes the version, so later pushes don't stage it again.
-      # Tag only once npm shows the version as live, which happens after the 2FA approval on npmjs.com.
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
@@ -74,12 +71,9 @@ jobs:
             previous=$(git show "$BEFORE:package.json" 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
           fi
           stage=false
-          tag=false
           if [ "$live" = false ] && [ "$EVENT" = push ] && [ "$version" != "$previous" ]; then stage=true; fi
-          if [ "$live" = true ] && ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then tag=true; fi
-          echo "live=$live previous=$previous stage=$stage tag=$tag"
+          echo "live=$live previous=$previous stage=$stage"
           echo "stage=$stage" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   stage:
     needs: version
@@ -101,20 +95,27 @@ jobs:
       - run: pnpm build
       - run: npm stage publish
 
+  # Waits for approval in the "release" environment. Approve the staged version on npmjs.com first,
+  # then approve this job; it tags the commit that was staged.
   tag:
-    needs: version
-    if: needs.version.outputs.tag == 'true'
+    needs: [version, stage]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Tag the commit that set this version
+      - name: Check the version is live on npm
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          commit=$(git log -n 1 --format=%H -S"\"version\": \"$VERSION\"" -- package.json)
-          git tag "v$VERSION" "${commit:-$GITHUB_SHA}"
+          if [ "$(npm view "sheetthing@$VERSION" version 2>/dev/null)" != "$VERSION" ]; then
+            echo "::error::sheetthing@$VERSION is not live on npm yet. Approve it in the Staged Packages tab on npmjs.com, then re-run this job."
+            exit 1
+          fi
+      - name: Tag the staged commit
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
           git push origin "v$VERSION"
