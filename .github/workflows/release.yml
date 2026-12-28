@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -40,34 +41,52 @@ jobs:
 
   version:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     outputs:
-      publish: ${{ steps.published.outputs.publish }}
-      version: ${{ steps.published.outputs.version }}
+      stage: ${{ steps.decide.outputs.stage }}
+      tag: ${{ steps.decide.outputs.tag }}
+      version: ${{ steps.decide.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: published
+        with:
+          fetch-depth: 0
+      # Stage only on the push that changes the version, so later pushes don't stage it again.
+      # Tag only once npm shows the version as live, which happens after the 2FA approval on npmjs.com.
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
           name=$(node -p 'require("./package.json").name')
           version=$(node -p 'require("./package.json").version')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if found=$(npm view "$name@$version" version 2>npm-error.log); then
-            if [ -z "$found" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+            if [ -n "$found" ]; then live=true; else live=false; fi
           elif grep -q E404 npm-error.log; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+            live=false
           else
             cat npm-error.log
             exit 1
           fi
+          previous=""
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            previous=$(git show "$BEFORE:package.json" 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
+          fi
+          stage=false
+          tag=false
+          if [ "$live" = false ] && [ "$EVENT" = push ] && [ "$version" != "$previous" ]; then stage=true; fi
+          if [ "$live" = true ] && ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then tag=true; fi
+          echo "live=$live previous=$previous stage=$stage tag=$tag"
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  publish:
+  stage:
     needs: version
-    if: needs.version.outputs.publish == 'true'
+    if: needs.version.outputs.stage == 'true'
     runs-on: ubuntu-latest
-    environment: npm
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,10 +98,23 @@ jobs:
           cache: pnpm
       - run: npm install --global npm@11.21.3
       - run: pnpm install --frozen-lockfile
-      - run: npm publish
-      - name: Tag the release
+      - run: pnpm build
+      - run: npm stage publish
+
+  tag:
+    needs: version
+    if: needs.version.outputs.tag == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag the commit that set this version
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          git tag "v$VERSION" "$GITHUB_SHA"
+          commit=$(git log -n 1 --format=%H -S"\"version\": \"$VERSION\"" -- package.json)
+          git tag "v$VERSION" "${commit:-$GITHUB_SHA}"
           git push origin "v$VERSION"
