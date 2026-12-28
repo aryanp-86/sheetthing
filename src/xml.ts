@@ -73,4 +73,7 @@ export const NS = {
   table: "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
   text: "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
   manifest: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0",
+  style: "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
+  number: "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0",
+  calcext: "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0",
 } as const satisfies Record<string, string | readonly string[]>;

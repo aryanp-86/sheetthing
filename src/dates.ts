@@ -1,3 +1,5 @@
+import type { Cell } from "./model.js";
+
 export type DateKind = "date" | "datetime" | "time";
 
 const DAY_MS = 86_400_000;
@@ -42,4 +44,16 @@ export function dateToSerial(iso: string, date1904: boolean): number | null {
     fraction = (((h * 60 + mi) * 60 + s) * 1000 + f) / DAY_MS;
   }
   return days + fraction;
+}
+
+const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+export function isoCell(text: string, kind: DateKind | null): Cell {
+  const m = ISO_DATE.exec(text);
+  if (!m) return text;
+  const [, date, time, fraction] = m as unknown as [string, string, string | undefined, string | undefined];
+  if (kind === "date" || !time) return { date };
+  if (kind === "time") return { date: time };
+  const ms = fraction ? fraction.slice(1, 4).padEnd(3, "0") : "000";
+  return { date: `${date}T${time}${ms === "000" ? "" : `.${ms}`}` };
 }
