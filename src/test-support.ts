@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from "fflate";
+import type { Workbook } from "./model.js";
 
 export const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 export const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -55,3 +56,41 @@ export const odsStyles = (body: string) =>
 
 export const dateStyle = (name: string, withTime = false) =>
   `<number:date-style style:name="${name}"><number:day/><number:text>-</number:text><number:month/><number:text>-</number:text><number:year/>${withTime ? "<number:text> </number:text><number:hours/><number:text>:</number:text><number:minutes/>" : ""}</number:date-style>`;
+
+export const excelMacRows = [
+  ["Text", "Hello, Excel!", "Plain text", null, "Date only", { date: "2026-12-28" }, null, "Category", "Value"],
+  ["Whole number", 42, "Integer", null, "Date + time", { date: "2026-12-28T14:45:00" }, null, "Alpha", 12],
+  ["Decimal", 3.14159, "Decimal number", null, "Time only", { date: "10:30:00" }, null, "Beta", 19],
+  ["Percentage", 0.275, "Stored as 27.5%", null, null, null, null, "Gamma", 7],
+  ["Boolean", 1, "TRUE/FALSE value", null, "Merged & Centered", null, null, "Delta", 15],
+  ["Division error", { error: "#DIV/0!" }, "Excel will evaluate this as #DIV/0! when opened/recalculated"],
+  ["Formula", 84, "Multiplies the whole number in B3 by 2"],
+  ["Hindi / emoji", "नमस्ते दुनिया 🌏", "Unicode text"],
+  ["Line break", "First line Second line", "Two lines in one cell (equivalent to Option+Enter)"],
+];
+export const excelMacMerges = [{ start: { row: 4, col: 4 }, end: { row: 4, col: 5 } }];
+
+export const rich: Workbook = {
+  sheets: [
+    {
+      name: "Rich",
+      hidden: false,
+      rows: [
+        ["text", 1.5, true, false, { date: "2026-12-28" }, { date: "2026-12-28T14:45:00" }, { date: "10:30:00" }, { error: "#DIV/0!" }],
+        [0, -3, 1e21, 123456789.125, { date: "2026-12-28T14:45:00.500" }, { date: "00:00:00" }, { error: "#N/A" }, ""],
+        ["line1\nline2", "tab\there", "  lead", "trail  ", "multi   space", "_x0041_", "नमस्ते 🌏", "a & b < c > \"d\""],
+        [],
+        [null, null, "sparse", null, "x"],
+        ["m1", null, null, "m2", null, "end"],
+        [],
+        ["last"],
+      ],
+      merges: [
+        { start: { row: 5, col: 0 }, end: { row: 6, col: 2 } },
+        { start: { row: 5, col: 3 }, end: { row: 5, col: 4 } },
+      ],
+    },
+    { name: "Hidden", hidden: true, rows: [["h", 1]], merges: [] },
+    { name: "Second", hidden: false, rows: [[null, "b2"]], merges: [] },
+  ],
+};

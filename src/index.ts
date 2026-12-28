@@ -15,3 +15,5 @@ export type { SheetErrorCode } from "./errors.js";
 export { DEFAULT_LIMITS } from "./limits.js";
 export { readXlsx } from "./xlsx-read.js";
 export { readOds } from "./ods-read.js";
+export { writeXlsx } from "./xlsx-write.js";
+export { writeOds } from "./ods-write.js";
