@@ -1,6 +1,6 @@
 import { dateToSerial } from "./dates.js";
 import type { DateKind } from "./dates.js";
-import { SheetError } from "./errors.js";
+import { formatCount, SheetError } from "./errors.js";
 import type { Cell, Range, Sheet } from "./model.js";
 import { MAX_COLS, MAX_ROWS } from "./ref.js";
 
@@ -43,8 +43,8 @@ export class Warnings {
 
 export function checkGrid(sheets: Sheet[]): void {
   for (const { name, rows } of sheets) {
-    if (rows.length > MAX_ROWS) throw new SheetError("unsupported", `Sheet "${name}" has more than ${MAX_ROWS} rows`);
-    if (rows.some((row) => row && row.length > MAX_COLS)) throw new SheetError("unsupported", `Sheet "${name}" has more than ${MAX_COLS} columns`);
+    if (rows.length > MAX_ROWS) throw new SheetError("unsupported", `Sheet "${name}" has more than ${formatCount(MAX_ROWS)} rows`);
+    if (rows.some((row) => row && row.length > MAX_COLS)) throw new SheetError("unsupported", `Sheet "${name}" has more than ${formatCount(MAX_COLS)} columns`);
   }
 }
 

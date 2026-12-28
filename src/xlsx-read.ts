@@ -1,6 +1,6 @@
 import { isoCell, serialToDate } from "./dates.js";
 import type { DateKind } from "./dates.js";
-import { SheetError } from "./errors.js";
+import { damaged, SheetError } from "./errors.js";
 import { createBudget, Grid } from "./grid.js";
 import { resolveLimits } from "./limits.js";
 import type { Budget } from "./grid.js";
@@ -16,7 +16,7 @@ import type { ZipArchive } from "./zip.js";
 
 const ENCRYPTED_MARKER = Uint8Array.from([..."EncryptedPackage"].flatMap((c) => [c.charCodeAt(0), 0]));
 
-const unreadable = (message: string) => new SheetError("unreadable", message);
+const unreadable = damaged;
 const isMain = (el: XmlElement) => (NS.main as readonly string[]).includes(el.ns);
 const unescapeXstring = (s: string) => s.replace(/_x([0-9A-Fa-f]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 const xsdBool = (v: string | undefined) => v === "1" || v === "true";
@@ -226,9 +226,9 @@ function readWorksheet(xml: string, ctx: Ctx, budget: Budget): { rows: Cell[][];
 export function readXlsx(bytes: Uint8Array, options?: ReadOptions): Workbook {
   if (isCfb(bytes)) {
     if (includesBytes(bytes, ENCRYPTED_MARKER)) throw new SheetError("encrypted", "This spreadsheet is password protected");
-    throw new SheetError("unsupported", "Legacy .xls files aren't supported");
+    throw new SheetError("unsupported", "Old .xls files aren't supported. Save it as .xlsx and try again");
   }
-  if (!isZip(bytes)) throw unreadable("Not a spreadsheet file");
+  if (!isZip(bytes)) throw new SheetError("unreadable", "This file isn't a spreadsheet");
   const limits = resolveLimits(options);
   const zip = openZip(bytes, limits);
   const budget = createBudget(limits.maxCells);
@@ -238,7 +238,7 @@ export function readXlsx(bytes: Uint8Array, options?: ReadOptions): Workbook {
   const officeRel = rootRels && parseRels(requireText(zip, rootRels)).find((r) => !r.external && relType(r, "/officeDocument"));
   if (officeRel) {
     const target = resolveTarget("", officeRel.target);
-    if (target.toLowerCase().endsWith(".bin")) throw new SheetError("unsupported", "xlsb files aren't supported");
+    if (target.toLowerCase().endsWith(".bin")) throw new SheetError("unsupported", "Binary .xlsb files aren't supported. Save it as .xlsx and try again");
     workbookPart = findPart(zip, target);
   } else workbookPart = findPart(zip, "xl/workbook.xml");
   if (!workbookPart) throw unreadable("Spreadsheet has no workbook part");

@@ -1,6 +1,6 @@
 import { isoCell } from "./dates.js";
 import type { DateKind } from "./dates.js";
-import { SheetError } from "./errors.js";
+import { damaged, SheetError } from "./errors.js";
 import { createBudget, Grid } from "./grid.js";
 import type { Budget } from "./grid.js";
 import { resolveLimits } from "./limits.js";
@@ -16,7 +16,7 @@ const ODS_TYPES = ["application/vnd.oasis.opendocument.spreadsheet", "applicatio
 const DAY_MS = 86_400_000;
 const DURATION = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/;
 
-const unreadable = (message: string) => new SheetError("unreadable", message);
+const unreadable = damaged;
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 const count = (value: string | undefined) => Math.max(1, Math.floor(Number(value)) || 1);
 
@@ -248,8 +248,8 @@ function readContent(xml: string, budget: Budget, styles: OdsStyles): Sheet[] {
 }
 
 export function readOds(bytes: Uint8Array, options?: ReadOptions): Workbook {
-  if (isCfb(bytes)) throw new SheetError("unsupported", "Legacy .xls files aren't supported");
-  if (!isZip(bytes)) throw unreadable("Not a spreadsheet file");
+  if (isCfb(bytes)) throw new SheetError("unsupported", "Old .xls files aren't supported. Save it as .xlsx and try again");
+  if (!isZip(bytes)) throw new SheetError("unreadable", "This file isn't a spreadsheet");
   const limits = resolveLimits(options);
   const zip = openZip(bytes, limits);
 
@@ -265,7 +265,7 @@ export function readOds(bytes: Uint8Array, options?: ReadOptions): Workbook {
           mediaType = attr(el, "media-type", NS.manifest)?.trim() ?? null;
       },
     });
-  if (mediaType === null || !ODS_TYPES.includes(mediaType)) throw unreadable("Not an ODS spreadsheet");
+  if (mediaType === null || !ODS_TYPES.includes(mediaType)) throw new SheetError("unreadable", "This file isn't an ODS spreadsheet");
   if (encrypted) throw new SheetError("encrypted", "This spreadsheet is password protected");
 
   const styles = createStyles();

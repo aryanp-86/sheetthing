@@ -1,4 +1,4 @@
-import { SheetError } from "./errors.js";
+import { formatCount, SheetError } from "./errors.js";
 import type { Cell } from "./model.js";
 
 export type Budget = { used: number; max: number };
@@ -12,7 +12,7 @@ export class Grid {
 
   private charge(n: number) {
     this.budget.used += n;
-    if (this.budget.used > this.budget.max) throw new SheetError("too_large", `spreadsheet has more than ${this.budget.max} cells`);
+    if (this.budget.used > this.budget.max) throw new SheetError("too_large", `This spreadsheet has more than ${formatCount(this.budget.max)} cells`);
   }
 
   set(row: number, col: number, cell: Cell): void {

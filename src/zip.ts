@@ -1,5 +1,5 @@
 import { Inflate } from "fflate";
-import { SheetError } from "./errors.js";
+import { damaged, formatBytes, formatCount, SheetError } from "./errors.js";
 import type { Limits } from "./limits.js";
 
 export type ZipArchive = {
@@ -17,7 +17,7 @@ const startsWith = (bytes: Uint8Array, sig: number[]) => sig.every((b, i) => byt
 export const isZip = (bytes: Uint8Array) => startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]);
 export const isCfb = (bytes: Uint8Array) => startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
 
-const bad = (message: string) => new SheetError("unreadable", message);
+const bad = damaged;
 
 export function openZip(bytes: Uint8Array, limits: Pick<Limits, "maxUnzippedBytes" | "maxEntries">): ZipArchive {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -58,7 +58,7 @@ export function openZip(bytes: Uint8Array, limits: Pick<Limits, "maxUnzippedByte
     cdSize = u64(rec + 40);
     cdOffset = u64(rec + 48);
   }
-  if (count > limits.maxEntries) throw new SheetError("too_large", `zip has more than ${limits.maxEntries} entries`);
+  if (count > limits.maxEntries) throw new SheetError("too_large", `This spreadsheet has too many internal files (more than ${formatCount(limits.maxEntries)})`);
   if (cdOffset + cdSize > len) throw bad("central directory out of bounds");
 
   const entries = new Map<string, Entry>();
@@ -115,7 +115,7 @@ export function openZip(bytes: Uint8Array, limits: Pick<Limits, "maxUnzippedByte
   }
 
   let total = 0;
-  const tooLarge = () => new SheetError("too_large", `unzipped data exceeds ${limits.maxUnzippedBytes} bytes`);
+  const tooLarge = () => new SheetError("too_large", `This spreadsheet is too large to open (over ${formatBytes(limits.maxUnzippedBytes)} once unpacked)`);
 
   const inflate = (data: Uint8Array, expected: number): Uint8Array => {
     const chunks: Uint8Array[] = [];
@@ -147,8 +147,8 @@ export function openZip(bytes: Uint8Array, limits: Pick<Limits, "maxUnzippedByte
   const read = (name: string): Uint8Array | null => {
     const e = entries.get(name);
     if (!e || name.endsWith("/")) return null;
-    if (e.flags & 1) throw new SheetError("encrypted", `entry ${name} is encrypted`);
-    if (e.method !== 0 && e.method !== 8) throw new SheetError("unsupported", `unsupported compression method ${e.method}`);
+    if (e.flags & 1) throw new SheetError("encrypted", "This spreadsheet is password protected", `entry ${name} is encrypted`);
+    if (e.method !== 0 && e.method !== 8) throw new SheetError("unsupported", "This spreadsheet uses a compression method that isn't supported", `unsupported compression method ${e.method}`);
     if (u32(e.offset) !== 0x04034b50) throw bad("bad local header");
     const start = e.offset + 30 + u16(e.offset + 26) + u16(e.offset + 28);
     if (start + e.csize > len) throw bad("entry data out of bounds");

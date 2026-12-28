@@ -1,5 +1,5 @@
 import { Parser } from "htmlparser2";
-import { SheetError } from "./errors.js";
+import { damaged } from "./errors.js";
 
 export type XmlAttr = { ns: string; name: string; value: string };
 export type XmlElement = { ns: string; name: string; attrs: XmlAttr[] };
@@ -46,7 +46,7 @@ export function parseXml(xml: string, handlers: XmlHandlers): void {
         scopes.pop();
       },
       onprocessinginstruction(name) {
-        if (name.toLowerCase() === "!doctype") throw new SheetError("unreadable", "XML with a DOCTYPE is not allowed");
+        if (name.toLowerCase() === "!doctype") throw damaged("XML with a DOCTYPE is not allowed");
       },
       ontext(text) {
         handlers.text?.(text);
