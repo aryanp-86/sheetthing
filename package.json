@@ -1,0 +1,21 @@
+{
+  "name": "sheetthing",
+  "version": "0.0.0",
+  "description": "Read and write xlsx and ods spreadsheets as plain values",
+  "license": "MIT",
+  "author": "Aryan Pokharkar",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": { "fflate": "^0.8.4", "htmlparser2": "^12.0.0" },
+  "devDependencies": { "@types/node": "20.19.43", "typescript": "5.9.3", "vitest": "5.1.2" },
+  "packageManager": "pnpm@9.15.4"
+}
