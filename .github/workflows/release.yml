@@ -1,0 +1,88 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # vitest 5 needs Node 22.12 or later, so Node 20 runs the built package instead
+      - run: pnpm test
+        if: matrix.node != 20
+      - run: pnpm build
+      - name: Smoke test the build
+        run: |
+          node --input-type=module -e '
+          import assert from "node:assert/strict";
+          import { readOds, readXlsx, writeOds, writeXlsx } from "./dist/index.js";
+          const book = { sheets: [{ name: "S", rows: [["a", 1, true, { date: "2026-12-28" }, { error: "#N/A" }]], merges: [], hidden: false }] };
+          assert.deepEqual(readXlsx(writeXlsx(book).bytes), book);
+          assert.deepEqual(readOds(writeOds(book).bytes), book);
+          '
+
+  version:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.published.outputs.publish }}
+      version: ${{ steps.published.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: published
+        run: |
+          name=$(node -p 'require("./package.json").name')
+          version=$(node -p 'require("./package.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if found=$(npm view "$name@$version" version 2>npm-error.log); then
+            if [ -z "$found" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+          elif grep -q E404 npm-error.log; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            cat npm-error.log
+            exit 1
+          fi
+
+  publish:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: npm install --global npm@11.21.3
+      - run: pnpm install --frozen-lockfile
+      - run: npm publish
+      - name: Tag the release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git tag "v$VERSION" "$GITHUB_SHA"
+          git push origin "v$VERSION"
